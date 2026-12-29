@@ -49,4 +49,5 @@
 - 本地测试注意：本地 dist 只构建 `Transend Dev.app`（独立 bundle id，见上），避免与 brew 安装的 `/Applications/Transend.app`（`com.transend.app`）同号导致 TCC 授权/UserDefaults 互相串、LaunchServices 分不清
 - 本地 API 端口 18632 专属；启动时清扫孤儿进程
 - 下载源：HuggingFace / HF Mirror / modelscope（国内推荐）
+- 模型档案（`ModelProfile.swift`）：Hy-MT3-1.8B（HF `tencent/Hy-MT3-1.8B-GGUF`，ModelScope 仓库为 `Tencent-Hunyuan/Hy-MT3-1.8B-GGUF`；官方 GGUF 仅 Q4_K_M 1.35GB / Q8_0 1.91GB 两档，102 种语言）与 Hy-MT2-1.8B（`unsloth/Hy-MT2-1.8B-GGUF`，3 个量化档）；两者官方默认翻译提示词与 1.8B 采样参数一致，GGUF 内嵌 jinja chat template（llama-server 默认启用 `--jinja`）；设置里两级选择「翻译模型 + 量化档」，按家族记忆上次量化选择；新用户默认 Hy-MT3 Q4_K_M，老用户已下载 Hy-MT2（此前未持久化 selectedModelID）时沿用 Hy-MT2 避免升级后提示模型未下载。下载 URL 必须按 source 取仓库路径（ModelScope 组织名不同）
 - 回复用户用中文

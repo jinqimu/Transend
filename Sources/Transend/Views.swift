@@ -144,7 +144,7 @@ struct PopoverView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Text(state.selectedProfile.name)
+            Text(state.selectedProfile.displayName)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -372,13 +372,21 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("模型") {
-                Picker("模型", selection: $state.selectedModelID) {
-                    ForEach(state.profiles) { p in
-                        Text(p.name).tag(p.id)
+                Picker("翻译模型", selection: Binding(
+                    get: { state.selectedProfile.family },
+                    set: { state.selectFamily($0) }
+                )) {
+                    ForEach(state.modelFamilies, id: \.self) { family in
+                        Text(family).tag(family)
                     }
                 }
-                .onChange(of: state.selectedModelID) {
-                    state.switchModel(to: state.selectedModelID)
+                Picker("量化档", selection: Binding(
+                    get: { state.selectedModelID },
+                    set: { state.switchModel(to: $0) }
+                )) {
+                    ForEach(state.profiles.filter { $0.family == state.selectedProfile.family }) { p in
+                        Text(p.name).tag(p.id)
+                    }
                 }
 
                 Picker("下载源", selection: $state.source) {
@@ -496,7 +504,7 @@ struct SettingsView: View {
                     HStack {
                         Text("版本")
                         Spacer()
-                        Text("0.1.7")
+                        Text("0.1.8")
                             .foregroundStyle(.secondary)
                         Image(systemName: "chevron.right")
                             .font(.caption2)
@@ -826,8 +834,8 @@ struct HelpView: View {
                 }
 
                 section("翻译") {
-                    Text("在弹窗输入原文，默认自动判断语言（含中日韩文字译为英文，否则译为中文）；点开语言下拉可手动选择目标语言（支持 33+ 种）。")
-                    Text("提示词与采样参数遵循 Hy-MT2 官方推荐，无需设置。")
+                    Text("在弹窗输入原文，默认自动判断语言（含中日韩文字译为英文，否则译为中文）；点开语言下拉可手动选择目标语言（Hy-MT3 支持 102 种，Hy-MT2 支持 30+ 种）。")
+                    Text("提示词与采样参数遵循 Hy-MT2 / Hy-MT3 官方推荐，无需设置；可在设置 → 模型切换翻译模型与量化档。")
                 }
 
                 section("常见问题") {
@@ -835,10 +843,10 @@ struct HelpView: View {
                         "已下载的部分会保留在模型目录。重新点「下载」会自动断点续传，无需重新开始。")
                     faq("引擎一直启动失败？",
                         "应用启动时会自动清扫占用端口 18632 的残留进程。仍失败可在设置「引擎」区点「停止引擎/启动引擎」重试，或点「打开日志」查看原因。")
-                    faq("想换更准的模型？",
-                        "设置 → 模型下拉选择 Q3_K_M 或 Q4_K_M（更大但更准），下载完成后自动生效。")
+                    faq("想换模型或更准的量化档？",
+                        "设置 → 模型：可切换翻译模型（Hy-MT3-1.8B / Hy-MT2-1.8B）与量化档（更大但更准）；下载完成后自动生效。")
                     faq("如何彻底卸载？",
-                        "把 Transend.app 拖入废纸篓即可。如要同时清空缓存与模型（约 0.7–1.1GB），删除 ~/Library/Application Support/Transend。")
+                        "把 Transend.app 拖入废纸篓即可。如要同时清空缓存与模型（约 0.7–1.9GB），删除 ~/Library/Application Support/Transend。")
                     faq("引擎为什么需要更新？",
                         "引擎（llama.cpp）官方持续迭代，修复崩溃、提速或支持新模型。应用启动时会自动检查官方正式版（v 开头稳定版），有新版本时菜单栏弹窗会有橙色提示；在设置 → 引擎中可一键「安装更新」。更新只写入你的用户数据目录，不修改 App 本身，安装完成后自动重启引擎。")
                     faq("应用怎么更新？",
@@ -850,7 +858,8 @@ struct HelpView: View {
                 }
 
                 section("技术信息") {
-                    LabeledContent("版本", value: "0.1.7")
+                    LabeledContent("版本", value: "0.1.8")
+                    LabeledContent("当前模型", value: AppState.shared.selectedProfile.displayName)
                     LabeledContent("引擎版本", value: AppState.shared.updater.currentVersionDisplay)
                     LabeledContent("本地 API", value: "http://127.0.0.1:18632（OpenAI 兼容）")
                     LabeledContent("模型目录", value: "~/Library/Application Support/Transend/models")
@@ -858,7 +867,7 @@ struct HelpView: View {
                 }
 
                 section("致谢") {
-                    Text("引擎：llama.cpp（ggml-org）\n模型：Hy-MT2-1.8B（腾讯混元开源机器翻译）\n量化：unsloth/Hy-MT2-1.8B-GGUF")
+                    Text("引擎：llama.cpp（ggml-org）\n模型：Hy-MT3-1.8B / Hy-MT2-1.8B（腾讯混元开源机器翻译）\n量化：tencent/Hy-MT3-1.8B-GGUF、unsloth/Hy-MT2-1.8B-GGUF")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -927,9 +936,15 @@ struct ChangelogView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Text("版本记录")
                     .font(.title2.bold())
-                Text("当前版本 0.1.7（快速开发版，随时更新）")
+                Text("当前版本 0.1.8（快速开发版，随时更新）")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                versionBlock("0.1.8", "2026-12-29", [
+                    "新增 Hy-MT3-1.8B 翻译模型（腾讯混元官方 GGUF，Q4_K_M 1.35GB / Q8_0 1.91GB），支持 102 种语言",
+                    "设置 → 模型：可选翻译模型（Hy-MT3-1.8B / Hy-MT2-1.8B）与对应量化档，切换模型自动重启引擎并记住各模型上次的量化选择",
+                    "ModelScope 下载源按模型自动匹配仓库（Hy-MT3 官方仓库为 Tencent-Hunyuan/Hy-MT3-1.8B-GGUF）",
+                ])
 
                 versionBlock("0.1.7", "2026-11-13", [
                     "修复：前台 App 处于全屏时，用快捷键唤起翻译弹窗会闪一下就消失——弹窗改为锚定自建的透明锚点窗口（可加入全屏空间），并等应用激活后再显示",

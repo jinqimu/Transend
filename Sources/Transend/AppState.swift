@@ -74,6 +74,13 @@ final class AppState: ObservableObject {
     var selectedProfile: ModelProfile {
         profiles.first { $0.id == selectedModelID } ?? profiles[0]
     }
+    /// 可选翻译模型家族（按内置顺序去重，如 Hy-MT3-1.8B / Hy-MT2-1.8B）
+    var modelFamilies: [String] {
+        var seen = Set<String>()
+        return profiles.compactMap { seen.insert($0.family).inserted ? $0.family : nil }
+    }
+    /// 各模型家族上次选中的量化档（切换翻译模型时恢复上次选择）
+    private var selectedProfileByFamily: [String: String] = [:]
     var modelDownloaded: Bool {
         selectedProfile.isDownloaded(at: AppPaths.modelURL(for: selectedProfile))
     }
@@ -82,7 +89,8 @@ final class AppState: ObservableObject {
 
     @Published var input = ""
     @Published var output = ""
-    @Published var target: Language = ModelProfile.hyMT2.languages[1] // 默认 English
+    @Published var target: Language = ModelProfile.hyMT3Languages.first { $0.code == "en" }
+        ?? ModelProfile.hyMT3Languages[0] // 默认 English
     @Published var userPickedTarget = false
     @Published var isTranslating = false
     @Published var message: String?
@@ -107,7 +115,18 @@ final class AppState: ObservableObject {
 
     private init() {
         let ud = UserDefaults.standard
-        selectedModelID = ud.string(forKey: "selectedModelID") ?? ModelProfile.available[0].id
+        if let saved = ud.string(forKey: "selectedModelID"),
+           ModelProfile.available.contains(where: { $0.id == saved }) {
+            selectedModelID = saved
+        } else if ModelProfile.hyMT2IQ2M.isDownloaded(at: AppPaths.modelURL(for: ModelProfile.hyMT2IQ2M)) {
+            // 老用户升级：之前未显式选过模型且已下载 Hy-MT2（旧默认档），沿用 Hy-MT2，
+            // 避免升级后默认指向尚未下载的 Hy-MT3 而提示「模型未下载」。
+            selectedModelID = ModelProfile.hyMT2IQ2M.id
+        } else {
+            // 新用户默认 Hy-MT3-1.8B Q4_K_M
+            selectedModelID = ModelProfile.hyMT3.id
+        }
+        selectedProfileByFamily = ud.dictionary(forKey: "selectedProfileByFamily") as? [String: String] ?? [:]
         source = DownloadSource(rawValue: ud.string(forKey: "downloadSource") ?? "") ?? .huggingface
         launchAtLogin = ud.object(forKey: "launchAtLogin") as? Bool ?? false
         hotKeyKeyCode = ud.object(forKey: "hotKeyKeyCode") as? Int ?? 17
@@ -330,10 +349,29 @@ final class AppState: ObservableObject {
 
     // MARK: - 模型切换与下载
 
-    /// 切换模型：停止旧引擎 →（未下载则不启动，橙色引导条指引下载）→ 启动新引擎。
+    /// 切换翻译模型家族（如 Hy-MT3-1.8B ↔ Hy-MT2-1.8B）：恢复该家族上次的量化档，否则取第一档。
+    func selectFamily(_ family: String) {
+        guard family != selectedProfile.family else { return }
+        let target = profiles.first { $0.family == family && $0.id == selectedProfileByFamily[family] }
+            ?? profiles.first { $0.family == family }
+        guard let target else { return }
+        switchModel(to: target.id)
+    }
+
+    /// 切换到指定模型档案：停止旧引擎 →（未下载则不启动，橙色引导条指引下载）→ 启动新引擎。
     func switchModel(to id: String) {
+        guard let profile = profiles.first(where: { $0.id == id }) else { return }
         guard id != selectedModelID else { return }
         selectedModelID = id
+        selectedProfileByFamily[profile.family] = id
+        UserDefaults.standard.set(selectedProfileByFamily, forKey: "selectedProfileByFamily")
+        // 目标语言按 code 映射到新模型的语言表（如从 Hy-MT2 切到 Hy-MT3，语言名可能不同）
+        if let mapped = profile.languages.first(where: { $0.code == target.code }) {
+            target = mapped
+        } else {
+            target = profile.languages.first { $0.code == "en" } ?? profile.languages[0]
+            userPickedTarget = false
+        }
         engine.stop()
         downloader.cancel()
         // 未下载：不自动下载、不启动，界面顶部橙色引导条指引
@@ -345,7 +383,7 @@ final class AppState: ObservableObject {
     func downloadSelectedModel() {
         guard !downloader.isDownloading else { return }
         let profile = selectedProfile
-        let url = source.url(repoPath: profile.repoPath, fileName: profile.fileName)
+        let url = profile.downloadURL(for: source)
         downloader.start(urls: [url], sizeBytes: profile.sizeBytes, dest: AppPaths.modelURL(for: profile)) { [weak self] in
             guard let self else { return }
             self.engine.start(profile: self.selectedProfile)

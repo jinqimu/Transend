@@ -2,13 +2,13 @@
 
 [![Homebrew 安装量](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjinqimu%2FTransend%2Fmain%2Fdocs%2Fbrew-installs.json)](https://formulae.brew.sh/analytics/)
 
-macOS 菜单栏翻译应用：内置标准 [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server`，加载 [unsloth/Hy-MT2-1.8B-GGUF](https://huggingface.co/unsloth/Hy-MT2-1.8B-GGUF) 标准量化模型，后台稳定运行，菜单栏显示状态。
+macOS 菜单栏翻译应用：内置标准 [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server`，默认加载腾讯混元 [Hy-MT3-1.8B](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)（也可选 [Hy-MT2-1.8B](https://huggingface.co/unsloth/Hy-MT2-1.8B-GGUF)）标准量化模型，后台稳定运行，菜单栏显示状态。
 
 ## 特性
 
 - **标准 llama.cpp**：构建时自动取 [llama.cpp](https://github.com/ggml-org/llama.cpp) 官方**最新正式版**（`releases/latest` → `nightly-tag.txt` 快照，如 v0.4.1 → b10964）的 macOS arm64 `llama-server` 二进制打包进 App（无自编译），Metal 全量加速；可用 `LLAMA_VERSION=bXXXXX` 固定版本
 - **引擎可更新**：启动时自动检查 llama.cpp 官方**正式版**（v 开头稳定版，不采用 b 开头 pre-release），有新版本时菜单栏弹窗提示，设置中一键「安装更新」——下载官方 release 装到用户数据目录，不修改 App 本身，装完自动重启引擎
-- **模型可选**：内置 3 个量化档（IQ2_M 690MB / Q3_K_M 907MB / Q4_K_M 1.08GB），设置中随时切换
+- **翻译模型可选**：内置 Hy-MT3-1.8B（官方 GGUF：Q4_K_M 1.35GB / Q8_0 1.91GB，支持 102 种语言）与 Hy-MT2-1.8B（unsloth 量化：IQ2_M 690MB / Q3_K_M 907MB / Q4_K_M 1.08GB），设置中可选翻译模型与量化档，每个模型会记住上次的量化选择
 - **下载源可选**：HuggingFace / HF Mirror / ModelScope 三选一（ModelScope 对国内网络通常最快），断点续传 + 进度显示
 - **选中即翻译（可选）**：设置 →「快捷翻译」开启后，选中任意文本按全局快捷键即可直接翻译（读取系统辅助功能选区，无需先复制；未公证应用更新后需重新授权）
 - **极简**：十余个 Swift 文件，无自定义 HTTP 服务 —— 本地 API 就是 llama-server 自带的 OpenAI 兼容接口
@@ -76,8 +76,8 @@ CI 配置见 `.github/workflows/release.yml`（推送 `v*` tag 触发，macOS ar
 菜单栏图标（圆圈内大写 T，颜色表示状态：绿=运行中、橙=启动中、蓝=下载中、红=出错、灰=停止）：
 
 - **弹窗（极简）**：输入原文 → 选目标语言（默认自动判断：含 CJK 译为英文，否则译为中文）→ 翻译；底部「打开设置…」进入配置界面
-- **设置窗口（独立界面）**：模型量化档选择（未下载点「下载」，实时进度）、下载源、引擎启停、日志、模型目录、开机自启
-- 首次启动：自动按所选模型和下载源下载（约 690MB），完成后自动启动引擎
+- **设置窗口（独立界面）**：翻译模型与量化档选择（未下载点「下载」，实时进度）、下载源、引擎启停、日志、模型目录、开机自启
+- 首次启动：默认 Hy-MT3-1.8B Q4_K_M，按所选模型和下载源下载（约 1.35GB；Hy-MT2-1.8B IQ2_M 约 690MB），完成后自动启动引擎
 
 > 注：菜单栏应用（无 Dock 图标）的窗口无法自动获得焦点，打开设置窗口时会短暂显示 Dock 图标，关闭后自动恢复纯菜单栏状态。
 
@@ -88,11 +88,11 @@ CI 配置见 `.github/workflows/release.yml`（推送 `v*` tag 触发，macOS ar
 ./Scripts/distribute.sh       # 或 zip：dist/Transend-0.0.1.zip（约 12MB）
 ```
 
-两者都不含模型（690MB 首次启动自动下载）。dmg 双击打开后把 Transend.app 拖进 Applications 即可；zip 解压即可用。AirDrop / 微信 / iCloud / 网盘随便发。**朋友需要知道：**
+两者都不含模型（默认 Hy-MT3-1.8B Q4_K_M 约 1.35GB，首次启动自动下载）。dmg 双击打开后把 Transend.app 拖进 Applications 即可；zip 解压即可用。AirDrop / 微信 / iCloud / 网盘随便发。**朋友需要知道：**
 
 1. **首次打开**：系统会提示"无法验证开发者"——右键点 App →「打开」→ 再确认一次即可（之后正常双击）。或终端执行 `xattr -dr com.apple.quarantine Transend.app`
 2. **仅支持 Apple Silicon**（M 系列芯片）；需要 Intel 版可在构建时改用 `llama-*-bin-macos-x64.tar.gz`
-3. 首次启动自动下载模型（约 690MB），国内网络建议设置里选 **HF Mirror** 或 **ModelScope**
+3. 首次启动自动下载模型（默认 Hy-MT3-1.8B Q4_K_M 约 1.35GB），国内网络建议设置里选 **HF Mirror** 或 **ModelScope**
 4. 引擎是本地 HTTP 服务 `http://127.0.0.1:18632`（OpenAI 兼容）
 
 想完全消除"无法验证开发者"提示，需要 Apple Developer 账号（$99/年）做 Developer ID 签名 + 公证；对朋友间分发，右键打开即可。
@@ -107,7 +107,7 @@ CI 配置见 `.github/workflows/release.yml`（推送 `v*` tag 触发，macOS ar
 | `GET /v1/models` | 模型列表 |
 | `POST /v1/chat/completions` | OpenAI 兼容，流式/非流式均支持 |
 
-提示词使用官方模板（[Hy-MT2 官方仓库](https://github.com/Tencent-Hunyuan/Hy-MT2)）：
+提示词使用官方默认翻译模板（[Hy-MT2 官方仓库](https://github.com/Tencent-Hunyuan/Hy-MT2) / [Hy-MT3 官方仓库](https://github.com/Tencent-Hunyuan/Hy-MT3)，两者默认翻译指令一致）：
 
 ```
 Translate the following text into {target_lang}. Note that you should only output the translated result without any additional explanation:
